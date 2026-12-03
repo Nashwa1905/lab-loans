@@ -1,8 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { useGetLoansQuery, useReturnLoanMutation } from '../store/labApi';
-import { useAppDispatch, useAppSelector } from '../store/hooks';
-import { pushError } from '../store/labSlice';
+import { useAppSelector } from '../store/hooks';
 
 /**
  * Hook `useReturnLoanMutation` dipanggil di dalam komponen per baris, bukan sekali
@@ -11,7 +10,6 @@ import { pushError } from '../store/labSlice';
  * Satu hook per baris -> satu `isLoading` per baris.
  */
 function ReturnButton({ loanId }: { loanId: number }) {
-  const dispatch = useAppDispatch();
   const operator = useAppSelector((state) => state.lab.operator);
   const [returnLoan, { isLoading }] = useReturnLoanMutation();
   const [error, setError] = useState<string | null>(null);
@@ -23,9 +21,7 @@ function ReturnButton({ loanId }: { loanId: number }) {
       // Idempoten di server, tapi tetap diperiksa di sini agar tidak terkirim berulang.
       await returnLoan({ id: loanId, operator: operator.trim() }).unwrap();
     } catch (err) {
-      const message = errorMessage(err, 'Gagal mengembalikan alat');
-      setError(message);
-      dispatch(pushError(message));
+      setError(errorMessage(err, 'Gagal mengembalikan alat'));
     }
   }
 
@@ -46,20 +42,24 @@ function ReturnButton({ loanId }: { loanId: number }) {
 export function LoanList() {
   const [onlyOpen, setOnlyOpen] = useState(true);
   const [search, setSearch] = useState('');
-  const { data: loans, isLoading, isError, error } = useGetLoansQuery({ open: onlyOpen });
+  const [borrower, setBorrower] = useState('');
 
-  const visible = useMemo(() => {
-    const list = loans ?? [];
-    const keyword = search.trim().toLowerCase();
-    if (!keyword) return list;
-    // Pencarian dilakukan di sisi klien karena endpoint tidak menyediakan filter peminjam.
-    return list.filter((loan) => loan.borrower.toLowerCase().includes(keyword));
-  }, [loans, search]);
+  // borrower difilter server lewat ?borrower=, jadi diketik tidak memicu request tiap karakter.
+  useEffect(() => {
+    const timer = setTimeout(() => setBorrower(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const { data: loans, isLoading, isFetching, isError, error } = useGetLoansQuery({
+    open: onlyOpen,
+    borrower,
+  });
 
   if (isLoading && !loans) return <p>Memuat…</p>;
   if (isError) {
     return <p role="alert">Gagal memuat daftar: {errorMessage(error, 'terjadi kesalahan')}</p>;
   }
+  if (!loans) return <p>Memuat…</p>;
 
   return (
     <>
@@ -78,12 +78,13 @@ export function LoanList() {
           placeholder="Cari peminjam"
           aria-label="Cari peminjam"
         />
+        {isFetching && <span> Memuat…</span>}
       </div>
-      {visible.length === 0 ? (
+      {loans.length === 0 ? (
         <p>Tidak ada peminjaman yang cocok.</p>
       ) : (
         <ul>
-          {visible.map((loan) => (
+          {loans.map((loan) => (
             <li key={loan.id}>
               <strong>{loan.toolName}</strong> oleh {loan.borrower}, sejak{' '}
               {new Date(loan.startedAt).toLocaleString('id-ID')}

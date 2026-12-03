@@ -2,6 +2,11 @@ import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { API_BASE_URL, USER_HEADER } from '../api/client';
 import type { BorrowInput, CreateToolInput, Loan, Tool } from '../types';
 
+interface LoansQuery {
+  open?: boolean;
+  borrower?: string;
+}
+
 export const labApi = createApi({
   reducerPath: 'labApi',
   baseQuery: fetchBaseQuery({
@@ -29,14 +34,21 @@ export const labApi = createApi({
     deleteTool: build.mutation<void, number>({
       // DELETE balas 204 tanpa body; parsing JSON akan gagal, jadi response-nya teks kosong.
       query: (id) => ({ url: `/tools/${id}`, method: 'DELETE', responseHandler: 'text' }),
+      // responseHandler 'text' mengembalikan '' untuk body kosong; dinormalkan ke undefined
+      // supaya tipe void di endpoint ini benar.
       transformResponse: () => undefined,
       invalidatesTags: ['Tool', 'Loan'],
     }),
-    // `open` harus string "1", bukan boolean, kalau endpoint mem-parsingnya sebagai string.
-    getLoans: build.query<Loan[], { open?: boolean } | void>({
+    // Backend mem-parsing open sebagai string "1", bukan boolean, dan borrower sebagai teks.
+    // `borrower` bisa digabung dengan `open`; keduanya difilter di server.
+    getLoans: build.query<Loan[], LoansQuery | undefined>({
       query: (arg) => {
-        const open = arg && 'open' in arg ? arg.open : false;
-        return open ? '/loans?open=1' : '/loans';
+        const params = new URLSearchParams();
+        if (arg?.open) params.set('open', '1');
+        const borrower = arg?.borrower?.trim();
+        if (borrower) params.set('borrower', borrower);
+        const query = params.toString();
+        return query ? `/loans?${query}` : '/loans';
       },
       providesTags: (result) => [
         { type: 'Loan' as const, id: 'LIST' },

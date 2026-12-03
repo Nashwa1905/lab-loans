@@ -87,6 +87,41 @@ describe('labApi', () => {
     expect(calls[0].url).toBe(`${base}/loans`);
   });
 
+  it('borrower dikirim ke server, bukan disaring di sisi klien', async () => {
+    stubFetch(() => json(loans));
+    const store = makeStore();
+    await store
+      .dispatch(labApi.endpoints.getLoans.initiate({ borrower: 'Sari' }, { subscribe: false }))
+      .unwrap();
+
+    expect(calls[0].url).toBe(`${base}/loans?borrower=Sari`);
+  });
+
+  it('borrower digabung dengan open, dan di-encode', async () => {
+    stubFetch(() => json(loans));
+    const store = makeStore();
+    await store
+      .dispatch(
+        labApi.endpoints.getLoans.initiate(
+          { open: true, borrower: 'Sari & Budi' },
+          { subscribe: false },
+        ),
+      )
+      .unwrap();
+
+    expect(calls[0].url).toBe(`${base}/loans?open=1&borrower=Sari+%26+Budi`);
+  });
+
+  it('borrower kosong tidak menambah query string', async () => {
+    stubFetch(() => json(loans));
+    const store = makeStore();
+    await store
+      .dispatch(labApi.endpoints.getLoans.initiate({ borrower: '   ' }, { subscribe: false }))
+      .unwrap();
+
+    expect(calls[0].url).toBe(`${base}/loans`);
+  });
+
   it('POST /loans mengirim body tanpa operator dan header x-user', async () => {
     const loan: Loan = {
       id: 7,
